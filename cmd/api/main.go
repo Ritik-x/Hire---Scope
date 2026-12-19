@@ -27,6 +27,10 @@ func main() {
 	jobService := services.NewJobService(jobRepo)
 	jobHandler := handlers.NewJobHandler(jobService)
 
+	// Company dependencies
+	companyRepo := repository.NewCompanyRepository(db)
+	companyService := services.NewCompanyService(companyRepo)
+	companyHandler := handlers.NewCompanyHandler(companyService)
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{
 			"status":  "ok",
@@ -47,6 +51,11 @@ func main() {
 		api.GET("/jobs", jobHandler.GetAllJobs)
 		api.GET("/jobs/:id", jobHandler.GetJobByID)
 		api.POST("/jobs", jobHandler.CreateJob)
+
+		// Companies
+		api.POST("/companies", companyHandler.Create)
+		api.GET("/companies", companyHandler.ListActive)
+		api.GET("/companies/:id", companyHandler.GetByID)
 	}
 
 	if err := router.Run(":" + cfg.Port); err != nil {
