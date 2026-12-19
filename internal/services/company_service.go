@@ -12,6 +12,7 @@ type CompanyStore interface {
 	Create(ctx context.Context, company models.Company) (int64, error)
 	GetByID(ctx context.Context, id int64) (models.Company, error)
 	ListActive(ctx context.Context) ([]models.Company, error)
+	UpdateStatus(ctx context.Context, id int64, isActive bool) error
 }
 
 type CompanyService struct {
@@ -74,4 +75,16 @@ func (s *CompanyService) ListActive(
 	ctx context.Context,
 ) ([]models.Company, error) {
 	return s.repo.ListActive(ctx)
+}
+
+func (s *CompanyService) UpdateStatus(
+	ctx context.Context,
+	id int64,
+	isActive bool,
+) error {
+	if id <= 0 {
+		return fmt.Errorf("invalid company ID")
+	}
+
+	return s.repo.UpdateStatus(ctx, id, isActive)
 }

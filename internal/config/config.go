@@ -10,6 +10,7 @@ import (
 type Config struct {
 	Port        string
 	DatabaseURL string
+	FirecrawlAPIKey string
 }
 
 func Load() *Config {
@@ -20,6 +21,8 @@ func Load() *Config {
 	return &Config{
 		Port:        getEnv("APP_PORT", "8080"),
 		DatabaseURL: getEnv("DATABASE_URL", ""),
+		FirecrawlAPIKey: getEnv("FIRECRAWL_API_KEY", ""),
+
 	}
 }
 func getEnv(key, fallback string) string {

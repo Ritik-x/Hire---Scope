@@ -56,6 +56,7 @@ func main() {
 		api.POST("/companies", companyHandler.Create)
 		api.GET("/companies", companyHandler.ListActive)
 		api.GET("/companies/:id", companyHandler.GetByID)
+		api.PATCH("/companies/:id/status", companyHandler.UpdateStatus)
 	}
 
 	if err := router.Run(":" + cfg.Port); err != nil {

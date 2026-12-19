@@ -92,3 +92,41 @@ func (h *CompanyHandler) ListActive(c *gin.Context) {
 		"data": companies,
 	})
 }
+
+type updateCompanyStatusRequest struct {
+	IsActive *bool `json:"is_active" binding:"required"`
+}
+
+func (h *CompanyHandler) UpdateStatus(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid company ID",
+		})
+		return
+	}
+
+	var req updateCompanyStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "is_active is required",
+		})
+		return
+	}
+
+	if err := h.service.UpdateStatus(
+		c.Request.Context(),
+		id,
+		*req.IsActive,
+	); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":   "company status updated",
+		"is_active": *req.IsActive,
+	})
+}

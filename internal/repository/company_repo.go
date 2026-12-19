@@ -126,3 +126,27 @@ func (r *CompanyRepository) ListActive(
 
 	return companies, nil
 }
+
+func (r *CompanyRepository) UpdateStatus(
+	ctx context.Context,
+	id int64,
+	isActive bool,
+) error {
+	query := `
+		UPDATE companies
+		SET is_active = $1,
+		    updated_at = NOW()
+		WHERE id = $2
+	`
+
+	result, err := r.db.Exec(ctx, query, isActive, id)
+	if err != nil {
+		return fmt.Errorf("update company status: %w", err)
+	}
+
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("company not found")
+	}
+
+	return nil
+}
