@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
 type JobRepository struct {
 	db *pgxpool.Pool
 }
@@ -72,8 +73,6 @@ func (r *JobRepository) GetAll(ctx context.Context) ([]models.Job, error) {
 	return jobs, nil
 }
 
-
-
 func (r *JobRepository) GetByID(ctx context.Context, id int64) (*models.Job, error) {
 	query := `
 		SELECT
@@ -110,4 +109,117 @@ func (r *JobRepository) GetByID(ctx context.Context, id int64) (*models.Job, err
 	}
 
 	return &job, nil
+}
+
+func (r *JobRepository) Create(ctx context.Context, job models.Job) (*models.Job, error) {
+	query := `
+		INSERT INTO jobs (
+			external_id, source, company, title,
+			location, description, job_url,
+			employment_type, experience_level, posted_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		RETURNING
+			id, external_id, source, company, title,
+			COALESCE(location, ''),
+			COALESCE(description, ''),
+			job_url,
+			COALESCE(employment_type, ''),
+			COALESCE(experience_level, ''),
+			posted_at, first_seen_at, last_seen_at,
+			status, created_at, updated_at
+	`
+
+	var created models.Job
+
+	err := r.db.QueryRow(
+		ctx,
+		query,
+		job.ExternalID,
+		job.Source,
+		job.Company,
+		job.Title,
+		job.Location,
+		job.Description,
+		job.JobURL,
+		job.EmploymentType,
+		job.ExperienceLevel,
+		job.PostedAt,
+	).Scan(
+		&created.ID,
+		&created.ExternalID,
+		&created.Source,
+		&created.Company,
+		&created.Title,
+		&created.Location,
+		&created.Description,
+		&created.JobURL,
+		&created.EmploymentType,
+		&created.ExperienceLevel,
+		&created.PostedAt,
+		&created.FirstSeenAt,
+		&created.LastSeenAt,
+		&created.Status,
+		&created.CreatedAt,
+		&created.UpdatedAt,
+	)
+
+	if err != nil {
+		return nil, fmt.Errorf("create job: %w", err)
+	}
+
+	return &created, nil
+}
+
+func (r *JobRepository) Upsert(ctx context.Context, job models.Job) error {
+	query := `
+		INSERT INTO jobs (
+			external_id,
+			source,
+			company,
+			title,
+			location,
+			description,
+			job_url,
+			employment_type,
+			experience_level,
+			posted_at,
+			status
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')
+		ON CONFLICT (source, external_id)
+		DO UPDATE SET
+			company = EXCLUDED.company,
+			title = EXCLUDED.title,
+			location = EXCLUDED.location,
+			description = EXCLUDED.description,
+			job_url = EXCLUDED.job_url,
+			employment_type = EXCLUDED.employment_type,
+			experience_level = EXCLUDED.experience_level,
+			posted_at = EXCLUDED.posted_at,
+			status = 'active',
+			last_seen_at = NOW(),
+			updated_at = NOW()
+	`
+
+	_, err := r.db.Exec(
+		ctx,
+		query,
+		job.ExternalID,
+		job.Source,
+		job.Company,
+		job.Title,
+		job.Location,
+		job.Description,
+		job.JobURL,
+		job.EmploymentType,
+		job.ExperienceLevel,
+		job.PostedAt,
+	)
+
+	if err != nil {
+		return fmt.Errorf("upsert job %s: %w", job.ExternalID, err)
+	}
+
+	return nil
 }

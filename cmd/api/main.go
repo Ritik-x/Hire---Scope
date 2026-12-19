@@ -7,6 +7,9 @@ import (
 
 	"github.com/Ritik-x/HireScope/internal/config"
 	"github.com/Ritik-x/HireScope/internal/database"
+	"github.com/Ritik-x/HireScope/internal/handlers"
+	"github.com/Ritik-x/HireScope/internal/repository"
+	"github.com/Ritik-x/HireScope/internal/services"
 )
 
 func main() {
@@ -20,9 +23,13 @@ func main() {
 
 	router := gin.Default()
 
+	jobRepo := repository.NewJobRepository(db)
+	jobService := services.NewJobService(jobRepo)
+	jobHandler := handlers.NewJobHandler(jobService)
+
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{
-			"status": "ok",
+			"status":  "ok",
 			"service": "HireScope API",
 		})
 	})
@@ -35,6 +42,12 @@ func main() {
 
 		c.JSON(200, gin.H{"database": "connected"})
 	})
+	api := router.Group("/api/v1")
+	{
+		api.GET("/jobs", jobHandler.GetAllJobs)
+		api.GET("/jobs/:id", jobHandler.GetJobByID)
+		api.POST("/jobs", jobHandler.CreateJob)
+	}
 
 	if err := router.Run(":" + cfg.Port); err != nil {
 		log.Fatal(err)
