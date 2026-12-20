@@ -8,7 +8,7 @@ CREATE TABLE jobs (
     company VARCHAR(255) NOT NULL,
     title VARCHAR(500) NOT NULL,
 
-    location VARCHAR(255),
+   location TEXT,
     description TEXT,
 
     job_url TEXT NOT NULL,

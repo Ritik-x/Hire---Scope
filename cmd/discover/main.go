@@ -4,23 +4,28 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Ritik-x/HireScope/internal/config"
+	"github.com/Ritik-x/HireScope/internal/database"
 	"github.com/Ritik-x/HireScope/internal/discovery"
+	"github.com/Ritik-x/HireScope/internal/models"
+	"github.com/Ritik-x/HireScope/internal/repository"
 )
 
 func main() {
 	cfg := config.Load()
 
-	client := discovery.NewFirecrawlClient(cfg.FirecrawlAPIKey)
-	validator := discovery.NewATSValidator()
-
 	ctx, cancel := context.WithTimeout(
 		context.Background(),
-		3*time.Minute,
+		5*time.Minute,
 	)
 	defer cancel()
+
+	client := discovery.NewFirecrawlClient(cfg.FirecrawlAPIKey)
+	validator := discovery.NewATSValidator()
 
 	queries := []string{
 		`site:boards.greenhouse.io software engineer careers`,
@@ -44,41 +49,100 @@ func main() {
 
 	boards := discovery.ExtractATSBoards(allResults)
 
-	fmt.Printf("\nDiscovered %d unique ATS boards\n", len(boards))
-	fmt.Println("\nValidating boards against public ATS APIs...")
+	fmt.Printf("\nDiscovered %d unique boards\n", len(boards))
+
+	fmt.Println("\nValidating ATS boards...")
 
 	results := validator.ValidateAll(ctx, boards)
 
-	validCount := 0
-	hiringCount := 0
+	db, err := database.Connect(cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("Database connection failed: %v", err)
+	}
+	defer db.Close()
+
+	companyRepo := repository.NewCompanyRepository(db)
+
+	registered := 0
+	existing := 0
+	invalid := 0
+
+	fmt.Println("\nRegistering verified companies...")
 
 	for _, result := range results {
-		if result.Valid {
-			validCount++
-
-			if discovery.IsHiring(result) {
-				hiringCount++
-			}
-
+		if !result.Valid {
+			invalid++
 			fmt.Printf(
-				"[VALID] %-12s %-22s Jobs: %d\n",
-				result.Board.Provider,
+				"[REJECTED] %s: %s\n",
 				result.Board.BoardToken,
+				result.Error,
+			)
+			continue
+		}
+
+		company := models.Company{
+			Name:        humanizeToken(result.Board.BoardToken),
+			ATSProvider: result.Board.Provider,
+			BoardToken:  result.Board.BoardToken,
+			Website:     "",
+			IsActive:    true,
+		}
+
+		id, created, err := companyRepo.RegisterDiscovered(
+			ctx,
+			company,
+		)
+
+		if err != nil {
+			log.Printf(
+				"Registration failed for %s: %v",
+				result.Board.BoardToken,
+				err,
+			)
+			continue
+		}
+
+		if created {
+			registered++
+			fmt.Printf(
+				"[REGISTERED] ID: %d | %s | %s | Jobs: %d\n",
+				id,
+				company.Name,
+				company.ATSProvider,
 				result.JobCount,
 			)
 		} else {
+			existing++
 			fmt.Printf(
-				"[INVALID] %-12s %-22s Error: %s\n",
-				result.Board.Provider,
-				result.Board.BoardToken,
-				result.Error,
+				"[EXISTS] ID: %d | %s\n",
+				id,
+				company.BoardToken,
 			)
 		}
 	}
 
 	fmt.Println("\n========== DISCOVERY SUMMARY ==========")
-	fmt.Printf("Discovered boards: %d\n", len(boards))
-	fmt.Printf("Valid boards:      %d\n", validCount)
-	fmt.Printf("Currently hiring:  %d\n", hiringCount)
-	fmt.Printf("Invalid boards:    %d\n", len(results)-validCount)
+	fmt.Printf("Discovered boards:  %d\n", len(boards))
+	fmt.Printf("Valid boards:       %d\n", len(results)-invalid)
+	fmt.Printf("Newly registered:   %d\n", registered)
+	fmt.Printf("Already registered: %d\n", existing)
+	fmt.Printf("Invalid boards:     %d\n", invalid)
+}
+
+func humanizeToken(token string) string {
+	parts := strings.FieldsFunc(token, func(r rune) bool {
+		return r == '-' || r == '_' || r == ' '
+	})
+
+	for i, part := range parts {
+		runes := []rune(part)
+		if len(runes) == 0 {
+			continue
+		}
+
+		runes[0] = unicode.ToUpper(runes[0])
+		parts[i] = string(runes)
+	}
+
+	return strings.Join(parts, " ")
 }

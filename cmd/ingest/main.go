@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"log"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/Ritik-x/HireScope/internal/config"
@@ -17,32 +15,53 @@ import (
 func main() {
 	cfg := config.Load()
 
-	boardToken := strings.TrimSpace(os.Getenv("GREENHOUSE_BOARD_TOKEN"))
-	companyName := strings.TrimSpace(os.Getenv("GREENHOUSE_COMPANY_NAME"))
-
-	if boardToken == "" || companyName == "" {
-		log.Fatal("GREENHOUSE_BOARD_TOKEN and GREENHOUSE_COMPANY_NAME are required")
-	}
-
 	db, err := database.Connect(cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("database connection failed: %v", err)
 	}
 	defer db.Close()
 
-	connector := connectors.NewGreenhouseConnector()
+	// Repositories
+	companyRepo := repository.NewCompanyRepository(db)
 	jobRepo := repository.NewJobRepository(db)
-	jobPipeline := pipeline.NewGreenhousePipeline(connector, jobRepo)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	// Connectors
+	greenhouseConnector := connectors.NewGreenhouseConnector()
+	leverConnector := connectors.NewLeverConnector()
+
+	// Pipelines
+	greenhousePipeline := pipeline.NewGreenhousePipeline(
+		greenhouseConnector,
+		jobRepo,
+	)
+
+	leverPipeline := pipeline.NewLeverPipeline(
+		leverConnector,
+		jobRepo,
+	)
+
+	// Orchestrator
+	orchestrator := pipeline.NewIngestionOrchestrator(
+		companyRepo,
+		greenhousePipeline,
+		leverPipeline,
+	)
+
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		30*time.Minute,
+	)
 	defer cancel()
 
-	log.Printf("Starting Greenhouse ingestion for %s", companyName)
+	log.Println("Starting ingestion for all active companies...")
 
-	count, err := jobPipeline.Ingest(ctx, boardToken, companyName)
+	totalProcessed, err := orchestrator.IngestAll(ctx)
+
+	log.Printf("Total jobs processed: %d", totalProcessed)
+
 	if err != nil {
-		log.Fatalf("ingestion failed after %d jobs: %v", count, err)
+		log.Fatalf("Ingestion finished with errors: %v", err)
 	}
 
-	log.Printf("Ingestion completed. Successfully processed %d jobs.", count)
+	log.Println("Ingestion completed successfully for all active companies.")
 }
