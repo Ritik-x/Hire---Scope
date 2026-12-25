@@ -25,6 +25,7 @@ func main() {
 	jobRepo := repository.NewJobRepository(db)
 	companyRepo := repository.NewCompanyRepository(db)
 
+
 	// Connectors
 	greenhouseConnector := connectors.NewGreenhouseConnector()
 	leverConnector := connectors.NewLeverConnector()
@@ -41,12 +42,14 @@ func main() {
 	)
 
 	// Unified orchestrator
-	orchestrator := pipeline.NewIngestionOrchestrator(
-		companyRepo,
-		greenhousePipeline,
-		leverPipeline,
-	)
+	snapshotRepo := repository.NewSnapshotRepository(db)
 
+orchestrator := pipeline.NewIngestionOrchestrator(
+    companyRepo,
+    greenhousePipeline,
+    leverPipeline,
+    snapshotRepo,
+)
 	ctx, cancel := context.WithTimeout(
 		context.Background(),
 		10*time.Minute,

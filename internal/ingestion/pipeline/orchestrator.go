@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Ritik-x/HireScope/internal/models"
 )
@@ -11,7 +12,13 @@ import (
 type CompanyStore interface {
 	ListActive(ctx context.Context) ([]models.Company, error)
 }
-
+type SnapshotStore interface {
+	RecordSuccessfulRun(
+		ctx context.Context,
+		companyID int64,
+		startedAt time.Time,
+	) error
+}
 type IngestionPipeline interface {
 	Ingest(
 		ctx context.Context,
@@ -24,17 +31,20 @@ type IngestionOrchestrator struct {
 	companyRepo CompanyStore
 	greenhouse  IngestionPipeline
 	lever       IngestionPipeline
+	snapshots   SnapshotStore
 }
 
 func NewIngestionOrchestrator(
 	companyRepo CompanyStore,
 	greenhouse IngestionPipeline,
 	lever IngestionPipeline,
+	snapshots SnapshotStore,
 ) *IngestionOrchestrator {
 	return &IngestionOrchestrator{
 		companyRepo: companyRepo,
 		greenhouse:  greenhouse,
 		lever:       lever,
+		snapshots:   snapshots,
 	}
 }
 
@@ -83,20 +93,44 @@ func (o *IngestionOrchestrator) IngestAll(
 			continue
 		}
 
-		count, err := pipeline.Ingest(
-			ctx,
-			company.BoardToken,
-			company.Name,
-		)
+		startedAt := time.Now()
 
-		totalProcessed += count
+count, err := pipeline.Ingest(
+    ctx,
+    company.BoardToken,
+    company.Name,
+)
 
-		if err != nil {
-			ingestionErrors = append(
-				ingestionErrors,
-				fmt.Sprintf("%s: %v", company.Name, err),
-			)
-		}
+totalProcessed += count
+
+if err != nil {
+    ingestionErrors = append(
+        ingestionErrors,
+        fmt.Sprintf("%s: %v", company.Name, err),
+    )
+    continue
+}
+
+if o.snapshots == nil {
+    ingestionErrors = append(
+        ingestionErrors,
+        "snapshot repository is not configured",
+    )
+    continue
+}
+
+err = o.snapshots.RecordSuccessfulRun(
+    ctx,
+    company.ID,
+    startedAt,
+)
+
+if err != nil {
+    ingestionErrors = append(
+        ingestionErrors,
+        fmt.Sprintf("%s snapshot: %v", company.Name, err),
+    )
+}
 	}
 
 	if len(ingestionErrors) > 0 {

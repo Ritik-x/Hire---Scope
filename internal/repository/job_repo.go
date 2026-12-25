@@ -171,9 +171,11 @@ func (r *JobRepository) Create(ctx context.Context, job models.Job) (*models.Job
 	return &created, nil
 }
 
+
 func (r *JobRepository) Upsert(ctx context.Context, job models.Job) error {
 	query := `
 		INSERT INTO jobs (
+			company_id,
 			external_id,
 			source,
 			company,
@@ -186,9 +188,19 @@ func (r *JobRepository) Upsert(ctx context.Context, job models.Job) error {
 			posted_at,
 			status
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')
+		VALUES (
+			(
+				SELECT id
+				FROM companies
+				WHERE LOWER(TRIM(name)) = LOWER(TRIM($3))
+  AND LOWER(ats_provider) = LOWER($2)
+				LIMIT 1
+			),
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active'
+		)
 		ON CONFLICT (source, external_id)
 		DO UPDATE SET
+			company_id = COALESCE(EXCLUDED.company_id, jobs.company_id),
 			company = EXCLUDED.company,
 			title = EXCLUDED.title,
 			location = EXCLUDED.location,

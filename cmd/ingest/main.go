@@ -24,6 +24,7 @@ func main() {
 	// Repositories
 	companyRepo := repository.NewCompanyRepository(db)
 	jobRepo := repository.NewJobRepository(db)
+	snapshotRepo := repository.NewSnapshotRepository(db)
 
 	// Connectors
 	greenhouseConnector := connectors.NewGreenhouseConnector()
@@ -45,6 +46,8 @@ func main() {
 		companyRepo,
 		greenhousePipeline,
 		leverPipeline,
+			snapshotRepo,
+		
 	)
 
 	ctx, cancel := context.WithTimeout(
