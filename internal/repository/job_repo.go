@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/Ritik-x/HireScope/internal/classification"
 	"github.com/Ritik-x/HireScope/internal/models"
-
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -171,8 +171,9 @@ func (r *JobRepository) Create(ctx context.Context, job models.Job) (*models.Job
 	return &created, nil
 }
 
-
 func (r *JobRepository) Upsert(ctx context.Context, job models.Job) error {
+	roleCategory := classification.ClassifyRole(job.Title)
+
 	query := `
 		INSERT INTO jobs (
 			company_id,
@@ -186,6 +187,7 @@ func (r *JobRepository) Upsert(ctx context.Context, job models.Job) error {
 			employment_type,
 			experience_level,
 			posted_at,
+			role_category,
 			status
 		)
 		VALUES (
@@ -193,10 +195,10 @@ func (r *JobRepository) Upsert(ctx context.Context, job models.Job) error {
 				SELECT id
 				FROM companies
 				WHERE LOWER(TRIM(name)) = LOWER(TRIM($3))
-  AND LOWER(ats_provider) = LOWER($2)
+				  AND LOWER(ats_provider) = LOWER($2)
 				LIMIT 1
 			),
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active'
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active'
 		)
 		ON CONFLICT (source, external_id)
 		DO UPDATE SET
@@ -209,6 +211,7 @@ func (r *JobRepository) Upsert(ctx context.Context, job models.Job) error {
 			employment_type = EXCLUDED.employment_type,
 			experience_level = EXCLUDED.experience_level,
 			posted_at = EXCLUDED.posted_at,
+			role_category = EXCLUDED.role_category,
 			status = 'active',
 			last_seen_at = NOW(),
 			updated_at = NOW()
@@ -227,6 +230,7 @@ func (r *JobRepository) Upsert(ctx context.Context, job models.Job) error {
 		job.EmploymentType,
 		job.ExperienceLevel,
 		job.PostedAt,
+		roleCategory,
 	)
 
 	if err != nil {
